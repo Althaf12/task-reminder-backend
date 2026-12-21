@@ -1,0 +1,34 @@
+spring:
+  config:
+    import: vault://
+  cloud:
+    vault:
+      uri: ${VAULT_ADDR}
+      authentication: APPROLE
+      approle:
+        role-id: ${VAULT_ROLE_ID}
+        secret-id: ${VAULT_SECRET_ID}
+      # Must stay false: with true, Spring Cloud Vault also fails on the app-name and profile
+      # contexts (e.g. secret/<app>/prod) that the Vault policy rightly does not grant
+      fail-fast: false
+      kv:
+        enabled: true
+        backend: secret
+        default-context: eternivity/auth
+        profiles-separator: DISABLED
+
+  datasource:
+    url: ${db_url_taskreminder}
+    username: ${db_username}
+    password: ${db_password}
+
+jwt:
+  secret: ${jwt_secret}
+
+server:
+  # Only the Cloudflare tunnel on this machine needs to reach the backend.
+  address: 127.0.0.1
+
+app:
+  cors:
+    allowed-origins: https://tasks.eternivity.com

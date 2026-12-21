@@ -1,0 +1,74 @@
+package com.eternivity.taskreminder.model;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Data
+@NoArgsConstructor
+@Entity
+@Table(name = "tasks")
+public class Task {
+
+    public enum Priority { LOW, MEDIUM, HIGH }
+
+    public enum Status { OPEN, DONE }
+
+    @Id
+    @Column(name = "id", length = 36)
+    private UUID id;
+
+    @Column(name = "user_id", nullable = false, length = 100)
+    private String userId;
+
+    @Column(name = "title", nullable = false, length = 200)
+    private String title;
+
+    @Column(name = "notes", length = 2000)
+    private String notes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority", nullable = false, length = 10)
+    private Priority priority = Priority.MEDIUM;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 10)
+    private Status status = Status.OPEN;
+
+    @Column(name = "due_at")
+    private Instant dueAt;
+
+    @Column(name = "remind_at")
+    private Instant remindAt;
+
+    /** Set when the user closes the reminder; cleared when remindAt changes. */
+    @Column(name = "reminder_dismissed_at")
+    private Instant reminderDismissedAt;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
+    @PrePersist
+    void prePersist() {
+        if (id == null) id = UUID.randomUUID();
+        createdAt = updatedAt = Instant.now();
+    }
+
+    @PreUpdate
+    void preUpdate() {
+        updatedAt = Instant.now();
+    }
+}

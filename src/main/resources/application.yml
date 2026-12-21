@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: TaskReminder
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+      fail-on-null-for-primitives: false
+  jpa:
+    # The server is MariaDB. Hibernate 7's MySQL dialect writes SQL MariaDB rejects (FOR UPDATE OF).
+    database-platform: org.hibernate.dialect.MariaDBDialect
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        # Ids are stored as CHAR(36), not Hibernate's default binary uuid.
+        type.preferred_uuid_jdbc_type: CHAR
+        # Task times are instants, stored in UTC whatever the server's zone
+        jdbc.time_zone: UTC
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8084
+  forward-headers-strategy: framework

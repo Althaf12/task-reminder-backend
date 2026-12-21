@@ -1,0 +1,6 @@
+/target/
+.idea/
+*.iml
+.vscode/
+application-local-secrets.yml
+src/main/resources/application-local.yml

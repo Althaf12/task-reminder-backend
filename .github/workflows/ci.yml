@@ -1,0 +1,26 @@
+# Tests and builds on GitHub's machines. Deployment to the Pi is not set up yet:
+# add a deploy job (see cricket-scorer-backend) once the service exists there.
+name: Task Reminder Backend
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "20"
+          cache: maven
+      # The tests start a throwaway MariaDB, which needs these.
+      - run: sudo apt-get update && sudo apt-get install -y libaio1 libncurses5
+      - run: mvn -B verify
