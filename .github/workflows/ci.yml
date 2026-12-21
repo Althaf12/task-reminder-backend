@@ -1,5 +1,5 @@
-# Tests and builds on GitHub's machines. Deployment to the Pi is not set up yet:
-# add a deploy job (see cricket-scorer-backend) once the service exists there.
+# Tests and builds on GitHub's machines, then the runner on the Pi installs the finished jar.
+# Nothing is compiled on the Pi. One-time server setup: README.md in ~/task-reminder-setup on the Pi.
 name: Task Reminder Backend
 
 on:
@@ -24,3 +24,28 @@ jobs:
       # The tests start a throwaway MariaDB, which needs these.
       - run: sudo apt-get update && sudo apt-get install -y libaio1 libncurses5
       - run: mvn -B verify
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: backend-jar
+          path: target/task-reminder-backend-*.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, ARM64]
+    concurrency:
+      group: task-reminder-backend-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-jar
+          path: ${{ runner.temp }}/backend-jar
+      - name: Install on the Pi
+        run: sudo /usr/local/sbin/task-reminder-deploy backend "$RUNNER_TEMP/backend-jar" "$GITHUB_SHA"
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/backend-jar"

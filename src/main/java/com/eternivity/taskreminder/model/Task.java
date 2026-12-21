@@ -2,9 +2,14 @@ package com.eternivity.taskreminder.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -41,13 +46,6 @@ public class Task {
     @Column(name = "due_at")
     private Instant dueAt;
 
-    @Column(name = "remind_at")
-    private Instant remindAt;
-
-    /** Set when the user closes the reminder; cleared when remindAt changes. */
-    @Column(name = "reminder_dismissed_at")
-    private Instant reminderDismissedAt;
-
     @Column(name = "completed_at")
     private Instant completedAt;
 
@@ -60,6 +58,14 @@ public class Task {
     @Version
     @Column(name = "version", nullable = false)
     private long version;
+
+    /** Loaded in batches, so a list of tasks costs one extra query, not one per task. */
+    @OneToMany(mappedBy = "task", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("remindAt ASC")
+    @BatchSize(size = 100)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<TaskReminder> reminders = new ArrayList<>();
 
     @PrePersist
     void prePersist() {

@@ -1,38 +1,42 @@
 package com.eternivity.taskreminder.service;
 
+import com.eternivity.taskreminder.dto.TaskDto.DueReminder;
 import com.eternivity.taskreminder.dto.TaskDto.TaskRequest;
 import com.eternivity.taskreminder.dto.TaskDto.TaskView;
 import com.eternivity.taskreminder.exception.ResourceNotFoundException;
 import com.eternivity.taskreminder.model.Task;
+import com.eternivity.taskreminder.model.TaskReminder;
+import com.eternivity.taskreminder.repository.TaskReminderRepository;
 import com.eternivity.taskreminder.repository.TaskRepository;
-import com.eternivity.taskreminder.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /** A user's own tasks. Every lookup includes the user id, so nobody reaches another user's tasks. */
 @Service
 public class TaskService {
 
-    /** Open tasks: earliest due first, undated last, then newest. Done tasks: most recently finished first. */
-    private static final Comparator<Task> OPEN_ORDER = Comparator
+    /** Open tasks: earliest due first, undated last, then newest. */
+    public static final Comparator<Task> OPEN_ORDER = Comparator
             .comparing(Task::getDueAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Task::getCreatedAt, Comparator.reverseOrder());
+    /** Done tasks: most recently finished first. */
     private static final Comparator<Task> DONE_ORDER = Comparator
             .comparing(Task::getCompletedAt, Comparator.nullsLast(Comparator.reverseOrder()));
 
     private final TaskRepository tasks;
-    private final UserRepository users;
+    private final TaskReminderRepository reminders;
     private final UserService userService;
 
-    public TaskService(TaskRepository tasks, UserRepository users, UserService userService) {
+    public TaskService(TaskRepository tasks, TaskReminderRepository reminders, UserService userService) {
         this.tasks = tasks;
-        this.users = users;
+        this.reminders = reminders;
         this.userService = userService;
     }
 
@@ -53,10 +57,8 @@ public class TaskService {
 
     @Transactional
     public TaskView create(String userId, TaskRequest req) {
-        if (!users.existsById(userId)) {
-            // The frontend syncs the user first; this covers a direct API call
-            userService.seen(userId, "unknown@eternivity.com");
-        }
+        // The frontend syncs the user first; this covers a direct API call
+        userService.ensureExists(userId);
         Task task = new Task();
         task.setUserId(userId);
         apply(task, req);
@@ -94,15 +96,16 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskView> dueReminders(String userId) {
-        return tasks.findDueReminders(userId, Instant.now()).stream().map(TaskView::of).toList();
+    public List<DueReminder> dueReminders(String userId) {
+        return reminders.findDue(userId, Instant.now()).stream().map(DueReminder::of).toList();
     }
 
     @Transactional
-    public TaskView dismissReminder(String userId, UUID id) {
-        Task task = require(userId, id);
-        task.setReminderDismissedAt(Instant.now());
-        return TaskView.of(tasks.saveAndFlush(task));
+    public DueReminder dismissReminder(String userId, UUID reminderId) {
+        TaskReminder reminder = reminders.findByIdAndUserId(reminderId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Reminder not found"));
+        if (reminder.getDismissedAt() == null) reminder.setDismissedAt(Instant.now());
+        return DueReminder.of(reminder);
     }
 
     private void apply(Task task, TaskRequest req) {
@@ -110,11 +113,20 @@ public class TaskService {
         task.setNotes(req.notes() == null || req.notes().isBlank() ? null : req.notes().trim());
         task.setPriority(req.priority() == null ? Task.Priority.MEDIUM : req.priority());
         task.setDueAt(req.dueAt());
-        if (!Objects.equals(task.getRemindAt(), req.remindAt())) {
-            // A new reminder time is a new reminder, even if the old one was dismissed
-            task.setRemindAt(req.remindAt());
-            task.setReminderDismissedAt(null);
-        }
+        syncReminders(task, req.reminders());
+    }
+
+    /**
+     * Makes the task's reminders match the requested times (to the second, without duplicates).
+     * A time that stays keeps its row, so a dismissed reminder stays dismissed; a new time is a new
+     * reminder, even if an older one was dismissed.
+     */
+    private static void syncReminders(Task task, List<Instant> requested) {
+        TreeSet<Instant> wanted = new TreeSet<>();
+        if (requested != null) requested.forEach(t -> wanted.add(t.truncatedTo(ChronoUnit.SECONDS)));
+        task.getReminders().removeIf(r -> !wanted.remove(r.getRemindAt().truncatedTo(ChronoUnit.SECONDS)));
+        wanted.forEach(t -> task.getReminders().add(new TaskReminder(task, t)));
+        task.getReminders().sort(Comparator.comparing(TaskReminder::getRemindAt));
     }
 
     private Task require(String userId, UUID id) {

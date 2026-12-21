@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -45,6 +46,7 @@ class TaskApiTest {
         registry.add("jwt.secret", () -> SECRET);
         registry.add("app.cors.allowed-origins", () -> "http://app.test");
         registry.add("spring.cloud.vault.enabled", () -> false);
+        registry.add("app.digest.enabled", () -> false);
     }
 
     record Reply(int status, JsonNode body) {}
@@ -135,23 +137,63 @@ class TaskApiTest {
         String me = newUser();
         String past = Instant.now().minus(5, ChronoUnit.MINUTES).toString();
         String future = Instant.now().plus(1, ChronoUnit.DAYS).toString();
-        String due = create(me, Map.of("title", "Call the bank", "remindAt", past));
-        create(me, Map.of("title", "Not yet", "remindAt", future));
-        String finished = create(me, Map.of("title", "Already done", "remindAt", past));
+        String due = create(me, Map.of("title", "Call the bank", "reminders", List.of(past, future)));
+        create(me, Map.of("title", "Not yet", "reminders", List.of(future)));
+        String finished = create(me, Map.of("title", "Already done", "reminders", List.of(past)));
         call(me, "POST", "/api/v1/tasks/" + finished + "/complete", null);
 
         JsonNode reminders = call(me, "GET", "/api/v1/reminders/due", null).body();
         assertThat(reminders).hasSize(1);
-        assertThat(reminders.get(0).get("id").asText()).isEqualTo(due);
+        assertThat(reminders.get(0).get("task").get("id").asText()).isEqualTo(due);
+        String reminderId = reminders.get(0).get("id").asText();
 
-        call(me, "POST", "/api/v1/tasks/" + due + "/dismiss-reminder", null);
+        assertThat(call(me, "POST", "/api/v1/reminders/" + reminderId + "/dismiss", null).status()).isEqualTo(200);
         assertThat(call(me, "GET", "/api/v1/reminders/due", null).body()).isEmpty();
+        assertThat(call(newUser(), "POST", "/api/v1/reminders/" + reminderId + "/dismiss", null).status()).isEqualTo(404);
 
-        // A new reminder time brings it back once that time comes
+        // Saving the task with the same times keeps the dismissed one dismissed
+        call(me, "PUT", "/api/v1/tasks/" + due, Map.of("title", "Call the bank", "reminders", List.of(past, future)));
+        assertThat(call(me, "GET", "/api/v1/reminders/due", null).body()).isEmpty();
+        JsonNode task = call(me, "GET", "/api/v1/tasks/" + due, null).body();
+        assertThat(task.get("reminders")).hasSize(2);
+        assertThat(task.get("reminders").get(0).get("dismissedAt").isNull()).isFalse();
+
+        // A new time is a new reminder; the times left out are removed
         Map<String, Object> moved = new HashMap<>(Map.of("title", "Call the bank",
-                "remindAt", Instant.now().minus(1, ChronoUnit.MINUTES).toString()));
+                "reminders", List.of(Instant.now().minus(1, ChronoUnit.MINUTES).toString())));
         call(me, "PUT", "/api/v1/tasks/" + due, moved);
         assertThat(call(me, "GET", "/api/v1/reminders/due", null).body()).hasSize(1);
+        assertThat(call(me, "GET", "/api/v1/tasks/" + due, null).body().get("reminders")).hasSize(1);
+    }
+
+    @Test
+    void remindersAreLimitedAndDeduplicated() throws Exception {
+        String me = newUser();
+        String at = "2027-01-01T09:00:00Z";
+        String id = create(me, Map.of("title", "Twice", "reminders", List.of(at, at, "2027-01-01T09:00:00.400Z")));
+        assertThat(call(me, "GET", "/api/v1/tasks/" + id, null).body().get("reminders")).hasSize(1);
+        List<String> eleven = java.util.stream.IntStream.range(0, 11)
+                .mapToObj(i -> Instant.parse(at).plusSeconds(60L * i).toString()).toList();
+        assertThat(call(me, "POST", "/api/v1/tasks", Map.of("title", "Too many", "reminders", eleven)).status()).isEqualTo(400);
+    }
+
+    @Test
+    void preferencesFollowTheBrowserZoneAndCanTurnTheEmailOff() throws Exception {
+        String me = newUser();
+        call(me, "POST", "/api/user", Map.of("email", "me@example.com", "timeZone", "Europe/London"));
+        JsonNode prefs = call(me, "GET", "/api/v1/preferences", null).body();
+        assertThat(prefs.get("timeZone").asText()).isEqualTo("Europe/London");
+        assertThat(prefs.get("dailyDigest").asBoolean()).isTrue();
+        assertThat(prefs.get("digestTime").asText()).isEqualTo("09:00:00");
+
+        JsonNode off = call(me, "PUT", "/api/v1/preferences", Map.of("dailyDigest", false)).body();
+        assertThat(off.get("dailyDigest").asBoolean()).isFalse();
+        assertThat(off.get("timeZone").asText()).isEqualTo("Europe/London");
+        assertThat(call(me, "PUT", "/api/v1/preferences", Map.of("timeZone", "Mars/Olympus")).status()).isEqualTo(400);
+
+        // A bad zone from the browser is ignored rather than refused
+        assertThat(call(me, "POST", "/api/user", Map.of("email", "me@example.com", "timeZone", "nonsense")).status()).isEqualTo(200);
+        assertThat(call(me, "GET", "/api/v1/preferences", null).body().get("timeZone").asText()).isEqualTo("Europe/London");
     }
 
     @Test

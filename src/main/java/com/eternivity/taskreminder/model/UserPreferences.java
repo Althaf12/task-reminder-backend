@@ -1,0 +1,44 @@
+package com.eternivity.taskreminder.model;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+import java.time.LocalTime;
+
+@Data
+@NoArgsConstructor
+@Entity
+@Table(name = "user_preferences")
+public class UserPreferences {
+
+    public static final String DEFAULT_ZONE = "Asia/Kolkata";
+
+    @Id
+    @Column(name = "user_id", length = 100)
+    private String userId;
+
+    /** IANA zone name, such as Asia/Kolkata. */
+    @Column(name = "time_zone", nullable = false, length = 64)
+    private String timeZone = DEFAULT_ZONE;
+
+    @Column(name = "daily_digest", nullable = false)
+    private boolean dailyDigest = true;
+
+    @Column(name = "digest_time", nullable = false)
+    private LocalTime digestTime = LocalTime.of(9, 0);
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    public UserPreferences(String userId) {
+        this.userId = userId;
+    }
+
+    @PrePersist
+    @PreUpdate
+    void touch() {
+        updatedAt = Instant.now();
+    }
+}

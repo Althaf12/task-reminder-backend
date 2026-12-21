@@ -17,6 +17,23 @@ spring:
         default-context: eternivity/auth
         profiles-separator: DISABLED
 
+  mail:
+    # The same Gmail account and Vault keys as Expense Tracker and auth.
+    host: smtp.gmail.com
+    port: 587
+    username: ${mail_username}
+    password: ${mail_password}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+          starttls:
+            enable: true
+            required: true
+
   datasource:
     url: ${db_url_taskreminder}
     username: ${db_username}
@@ -30,5 +47,6 @@ server:
   address: 127.0.0.1
 
 app:
+  base-url: https://tasks.eternivity.com
   cors:
     allowed-origins: https://tasks.eternivity.com

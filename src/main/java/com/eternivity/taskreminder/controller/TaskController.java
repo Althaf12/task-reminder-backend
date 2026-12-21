@@ -1,5 +1,6 @@
 package com.eternivity.taskreminder.controller;
 
+import com.eternivity.taskreminder.dto.TaskDto.DueReminder;
 import com.eternivity.taskreminder.dto.TaskDto.TaskRequest;
 import com.eternivity.taskreminder.dto.TaskDto.TaskView;
 import com.eternivity.taskreminder.model.Task;
@@ -60,14 +61,14 @@ public class TaskController {
         return service.reopen(userId, id);
     }
 
-    /** Open tasks whose reminder time has passed and that are not dismissed. The frontend polls this. */
+    /** Reminders whose time has passed, not dismissed, on open tasks. The frontend polls this. */
     @GetMapping("/reminders/due")
-    public List<TaskView> dueReminders(@CurrentUser String userId) {
+    public List<DueReminder> dueReminders(@CurrentUser String userId) {
         return service.dueReminders(userId);
     }
 
-    @PostMapping("/tasks/{id}/dismiss-reminder")
-    public TaskView dismissReminder(@CurrentUser String userId, @PathVariable UUID id) {
+    @PostMapping("/reminders/{id}/dismiss")
+    public DueReminder dismissReminder(@CurrentUser String userId, @PathVariable UUID id) {
         return service.dismissReminder(userId, id);
     }
 }
