@@ -35,6 +35,10 @@ public class Task {
     @Column(name = "notes", length = 2000)
     private String notes;
 
+    /** The user's own grouping (Household, Office, ...), or null. */
+    @Column(name = "category", length = 50)
+    private String category;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "priority", nullable = false, length = 10)
     private Priority priority = Priority.MEDIUM;

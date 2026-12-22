@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -48,6 +49,12 @@ public class TaskService {
                         .thenComparing((a, b) -> a.getStatus() == Task.Status.DONE ? DONE_ORDER.compare(a, b) : OPEN_ORDER.compare(a, b)))
                 .map(TaskView::of)
                 .toList();
+    }
+
+    /** The categories the user has used, A to Z. */
+    @Transactional(readOnly = true)
+    public List<String> categories(String userId) {
+        return tasks.findCategories(userId).stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     @Transactional(readOnly = true)
@@ -111,9 +118,24 @@ public class TaskService {
     private void apply(Task task, TaskRequest req) {
         task.setTitle(req.title().trim());
         task.setNotes(req.notes() == null || req.notes().isBlank() ? null : req.notes().trim());
+        task.setCategory(category(task.getUserId(), req.category()));
         task.setPriority(req.priority() == null ? Task.Priority.MEDIUM : req.priority());
         task.setDueAt(req.dueAt());
         syncReminders(task, req.reminders());
+    }
+
+    /**
+     * The category as typed, tidied: spaces trimmed and runs of spaces made one, blank meaning none.
+     * A category the user already has in another case ("office" for "Office") takes the existing
+     * spelling, so one category never splits in two.
+     */
+    private String category(String userId, String typed) {
+        if (typed == null || typed.isBlank()) return null;
+        String tidy = typed.trim().replaceAll("\\s+", " ");
+        String key = tidy.toLowerCase(Locale.ROOT);
+        return tasks.findCategories(userId).stream()
+                .filter(c -> c.toLowerCase(Locale.ROOT).equals(key))
+                .findFirst().orElse(tidy);
     }
 
     /**

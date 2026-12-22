@@ -15,6 +15,7 @@ public final class TaskDto {
     private TaskDto() {}
 
     public static final int MAX_REMINDERS = 10;
+    public static final int MAX_CATEGORY = 50;
 
     /**
      * Create or replace a task. Times are ISO-8601 instants, e.g. 2026-12-24T09:30:00Z.
@@ -25,7 +26,8 @@ public final class TaskDto {
             @Size(max = 2000) String notes,
             Task.Priority priority,
             Instant dueAt,
-            @Size(max = MAX_REMINDERS) List<@NotNull Instant> reminders) {}
+            @Size(max = MAX_REMINDERS) List<@NotNull Instant> reminders,
+            @Size(max = MAX_CATEGORY) String category) {}
 
     public record ReminderView(UUID id, Instant remindAt, Instant dismissedAt) {
         public static ReminderView of(TaskReminder r) {
@@ -37,6 +39,7 @@ public final class TaskDto {
             UUID id,
             String title,
             String notes,
+            String category,
             Task.Priority priority,
             Task.Status status,
             Instant dueAt,
@@ -47,7 +50,7 @@ public final class TaskDto {
             long version) {
 
         public static TaskView of(Task t) {
-            return new TaskView(t.getId(), t.getTitle(), t.getNotes(), t.getPriority(), t.getStatus(), t.getDueAt(),
+            return new TaskView(t.getId(), t.getTitle(), t.getNotes(), t.getCategory(), t.getPriority(), t.getStatus(), t.getDueAt(),
                     t.getReminders().stream().map(ReminderView::of).toList(), t.getCompletedAt(), t.getCreatedAt(),
                     t.getUpdatedAt(), t.getVersion());
         }

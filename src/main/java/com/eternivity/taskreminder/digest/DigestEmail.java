@@ -10,6 +10,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** Builds the morning email. Task titles are the user's own text, so everything is HTML-escaped. */
 final class DigestEmail {
@@ -24,6 +26,11 @@ final class DigestEmail {
     record Section(String title, List<Task> tasks) {}
 
     private final List<Section> sections;
+    /** Sections are categories rather than days, so each row says when its task is due. */
+    private final boolean byCategory;
+    private final int overdueCount;
+    private final int dueTodayCount;
+    private final Instant startOfToday;
     private final LocalDate today;
     private final ZoneId zone;
     private final String appUrl;
@@ -35,7 +42,7 @@ final class DigestEmail {
         this.zone = zone;
         this.appUrl = appUrl;
         this.total = openTasks.size();
-        Instant startOfToday = today.atStartOfDay(zone).toInstant();
+        this.startOfToday = today.atStartOfDay(zone).toInstant();
         Instant startOfTomorrow = today.plusDays(1).atStartOfDay(zone).toInstant();
         List<Task> overdue = new ArrayList<>(), dueToday = new ArrayList<>(), later = new ArrayList<>(), undated = new ArrayList<>();
         for (Task t : openTasks) {
@@ -45,16 +52,34 @@ final class DigestEmail {
             else if (due.isBefore(startOfTomorrow)) dueToday.add(t);
             else later.add(t);
         }
-        sections = List.of(new Section("Overdue", overdue), new Section("Due today", dueToday),
-                new Section("Coming up", later), new Section("No due date", undated));
+        overdueCount = overdue.size();
+        dueTodayCount = dueToday.size();
+        byCategory = openTasks.stream().anyMatch(t -> t.getCategory() != null);
+        sections = byCategory ? byCategory(openTasks)
+                : List.of(new Section("Overdue", overdue), new Section("Due today", dueToday),
+                        new Section("Coming up", later), new Section("No due date", undated));
     }
 
-    int count(String sectionTitle) {
-        return sections.stream().filter(s -> s.title().equals(sectionTitle)).findFirst().map(s -> s.tasks().size()).orElse(0);
+    /** One section per category, A to Z, each keeping the tasks' order; tasks without one come last. */
+    private static List<Section> byCategory(List<Task> openTasks) {
+        Map<String, List<Task>> groups = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        List<Task> none = new ArrayList<>();
+        for (Task t : openTasks) {
+            if (t.getCategory() == null) none.add(t);
+            else groups.computeIfAbsent(t.getCategory(), c -> new ArrayList<>()).add(t);
+        }
+        List<Section> list = new ArrayList<>();
+        groups.forEach((category, tasks) -> list.add(new Section(category, tasks)));
+        list.add(new Section("No category", none));
+        return list;
+    }
+
+    private boolean isOverdue(Task t) {
+        return t.getDueAt() != null && t.getDueAt().isBefore(startOfToday);
     }
 
     String subject() {
-        int overdue = count("Overdue"), dueToday = count("Due today");
+        int overdue = overdueCount, dueToday = dueTodayCount;
         StringBuilder s = new StringBuilder(total == 1 ? "1 open task" : total + " open tasks");
         List<String> parts = new ArrayList<>();
         if (overdue > 0) parts.add(overdue + " overdue");
@@ -73,13 +98,14 @@ final class DigestEmail {
         int shown = 0;
         for (Section section : sections) {
             if (section.tasks().isEmpty() || shown >= MAX_ROWS) continue;
-            boolean overdue = section.title().equals("Overdue");
+            boolean overdueSection = !byCategory && section.title().equals("Overdue");
             b.append("<h2 style=\"margin:16px 0 4px;font-size:13px;font-weight:600;color:")
-             .append(overdue ? "#b3261e" : "#5f6b68").append(";\">")
+             .append(overdueSection ? "#b3261e" : "#5f6b68").append(";\">")
              .append(esc(section.title())).append(" · ").append(section.tasks().size()).append("</h2>")
              .append("<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;\">");
             for (Task t : section.tasks()) {
                 if (shown++ >= MAX_ROWS) break;
+                boolean overdue = isOverdue(t);
                 b.append("<tr><td style=\"padding:8px 0;border-top:1px solid #eef0ef;font-size:15px;\">");
                 if (t.getPriority() == Task.Priority.HIGH) {
                     b.append("<span style=\"color:#b3261e;font-weight:600;\" title=\"High priority\">! </span>");
@@ -87,7 +113,7 @@ final class DigestEmail {
                 b.append(esc(t.getTitle())).append("</td>")
                  .append("<td align=\"right\" style=\"padding:8px 0 8px 12px;border-top:1px solid #eef0ef;font-size:13px;white-space:nowrap;color:")
                  .append(overdue ? "#b3261e" : "#5f6b68").append(";\">")
-                 .append(esc(when(t.getDueAt()))).append("</td></tr>");
+                 .append(esc(byCategory && overdue ? "Overdue, " + when(t.getDueAt()) : when(t.getDueAt()))).append("</td></tr>");
             }
             b.append("</table>");
         }
@@ -114,6 +140,7 @@ final class DigestEmail {
                 if (shown++ >= MAX_ROWS) break;
                 b.append("- ").append(t.getPriority() == Task.Priority.HIGH ? "[high] " : "").append(t.getTitle());
                 String when = when(t.getDueAt());
+                if (byCategory && isOverdue(t)) when = "overdue, " + when;
                 if (!when.isEmpty()) b.append(" (").append(when).append(")");
                 b.append("\n");
             }

@@ -124,6 +124,26 @@ class TaskApiTest {
     }
 
     @Test
+    void categoriesAreTheUsersOwnTextAndKeepOneSpelling() throws Exception {
+        String me = newUser();
+        String office = create(me, Map.of("title", "Send report", "category", "  Office  "));
+        create(me, Map.of("title", "Book room", "category", "office"));
+        create(me, Map.of("title", "Fix tap", "category", "Household"));
+        create(me, Map.of("title", "Read a book", "category", " "));
+        create(me, Map.of("title", "Call mum"));
+
+        JsonNode all = call(me, "GET", "/api/v1/tasks", null).body();
+        assertThat(all.findValuesAsText("category")).containsExactlyInAnyOrder("Office", "Office", "Household", "null", "null");
+        assertThat(call(me, "GET", "/api/v1/categories", null).body().toString()).isEqualTo("[\"Household\",\"Office\"]");
+        assertThat(call(newUser(), "GET", "/api/v1/categories", null).body()).isEmpty();
+
+        Map<String, Object> cleared = new HashMap<>(Map.of("title", "Send report"));
+        cleared.put("category", null);
+        assertThat(call(me, "PUT", "/api/v1/tasks/" + office, cleared).body().get("category").isNull()).isTrue();
+        assertThat(call(me, "POST", "/api/v1/tasks", Map.of("title", "x", "category", "c".repeat(51))).status()).isEqualTo(400);
+    }
+
+    @Test
     void invalidInputIsRefused() throws Exception {
         String me = newUser();
         assertThat(call(me, "POST", "/api/v1/tasks", Map.of("title", " ")).status()).isEqualTo(400);

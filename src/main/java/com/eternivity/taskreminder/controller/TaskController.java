@@ -62,6 +62,11 @@ public class TaskController {
     }
 
     /** Reminders whose time has passed, not dismissed, on open tasks. The frontend polls this. */
+    @GetMapping("/categories")
+    public List<String> categories(@CurrentUser String userId) {
+        return service.categories(userId);
+    }
+
     @GetMapping("/reminders/due")
     public List<DueReminder> dueReminders(@CurrentUser String userId) {
         return service.dueReminders(userId);
