@@ -29,6 +29,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return body(ex.getMessage(), HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Object> forbidden(ForbiddenException ex) {
+        return body(ex.getMessage(), HttpStatus.FORBIDDEN);
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Object> notFound(ResourceNotFoundException ex) {
         return body(ex.getMessage(), HttpStatus.NOT_FOUND);

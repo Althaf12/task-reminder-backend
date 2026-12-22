@@ -26,6 +26,7 @@ public class TaskReminder {
     @EqualsAndHashCode.Exclude
     private Task task;
 
+    /** Who is reminded: the task's responsible user, kept in step by TaskService. */
     @Column(name = "user_id", nullable = false, length = 100)
     private String userId;
 
@@ -48,7 +49,7 @@ public class TaskReminder {
 
     public TaskReminder(Task task, Instant remindAt) {
         this.task = task;
-        this.userId = task.getUserId();
+        this.userId = task.responsibleUserId();
         this.remindAt = remindAt;
     }
 

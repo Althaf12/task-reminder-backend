@@ -31,6 +31,8 @@ server:
 app:
   # Address of the frontend, used for links in the daily email.
   base-url: http://localhost:5179
+  # Address of this backend as browsers and calendar apps reach it (feed links, the Google callback).
+  api-url: http://localhost:8084
   digest:
     # The morning email job. It also needs spring.mail.host; without one it logs a warning and sends nothing.
     enabled: true

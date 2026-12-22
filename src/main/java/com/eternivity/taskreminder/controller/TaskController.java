@@ -1,6 +1,7 @@
 package com.eternivity.taskreminder.controller;
 
 import com.eternivity.taskreminder.dto.TaskDto.DueReminder;
+import com.eternivity.taskreminder.dto.TaskDto.SnoozeRequest;
 import com.eternivity.taskreminder.dto.TaskDto.TaskRequest;
 import com.eternivity.taskreminder.dto.TaskDto.TaskView;
 import com.eternivity.taskreminder.model.Task;
@@ -24,10 +25,11 @@ public class TaskController {
         this.service = service;
     }
 
-    /** All tasks, or only OPEN or DONE ones. */
+    /** The home list, or a shared list's tasks (list=id); all, or only OPEN or DONE ones. */
     @GetMapping("/tasks")
-    public List<TaskView> list(@CurrentUser String userId, @RequestParam(required = false) Task.Status status) {
-        return service.list(userId, status);
+    public List<TaskView> list(@CurrentUser String userId, @RequestParam(required = false) Task.Status status,
+                               @RequestParam(name = "list", required = false) UUID listId) {
+        return service.list(userId, status, listId);
     }
 
     @PostMapping("/tasks")
@@ -61,12 +63,17 @@ public class TaskController {
         return service.reopen(userId, id);
     }
 
-    /** Reminders whose time has passed, not dismissed, on open tasks. The frontend polls this. */
+    @PostMapping("/tasks/{id}/checklist/{itemId}/toggle")
+    public TaskView toggleChecklistItem(@CurrentUser String userId, @PathVariable UUID id, @PathVariable UUID itemId) {
+        return service.toggleChecklistItem(userId, id, itemId);
+    }
+
     @GetMapping("/categories")
     public List<String> categories(@CurrentUser String userId) {
         return service.categories(userId);
     }
 
+    /** Reminders whose time has passed, not dismissed, on open tasks. The frontend polls this. */
     @GetMapping("/reminders/due")
     public List<DueReminder> dueReminders(@CurrentUser String userId) {
         return service.dueReminders(userId);
@@ -75,5 +82,10 @@ public class TaskController {
     @PostMapping("/reminders/{id}/dismiss")
     public DueReminder dismissReminder(@CurrentUser String userId, @PathVariable UUID id) {
         return service.dismissReminder(userId, id);
+    }
+
+    @PostMapping("/reminders/{id}/snooze")
+    public TaskView snooze(@CurrentUser String userId, @PathVariable UUID id, @Valid @RequestBody SnoozeRequest request) {
+        return service.snooze(userId, id, request.until());
     }
 }

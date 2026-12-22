@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 
 @Service
 public class UserService {
@@ -33,6 +36,12 @@ public class UserService {
      */
     @Transactional
     public void seen(String userId, String email, String timeZone) {
+        seen(userId, email, timeZone, null);
+    }
+
+    /** As above, also recording the name shown to the people the user shares lists with. */
+    @Transactional
+    public void seen(String userId, String email, String timeZone, String name) {
         LocalDateTime now = LocalDateTime.now();
         User user = users.findById(userId).orElseGet(() -> {
             User created = new User();
@@ -43,6 +52,7 @@ public class UserService {
         user.setStatus("ACTIVE");
         user.setEmail(email);
         user.setLastSeenAt(now);
+        if (name != null && !name.isBlank()) user.setDisplayName(name.trim());
         users.save(user);
 
         UserPreferences prefs = preferencesOf(userId);
@@ -74,6 +84,29 @@ public class UserService {
         if (req.fontSize() != null) prefs.setFontSize(req.fontSize());
         if (req.reminderEmail() != null) prefs.setReminderEmail(req.reminderEmail());
         return view(preferences.save(prefs));
+    }
+
+    /** The user's time zone, for local dates such as "the 1st of the month". */
+    @Transactional(readOnly = true)
+    public ZoneId zoneOf(String userId) {
+        String zone = preferences.findById(userId).map(UserPreferences::getTimeZone).orElse(UserPreferences.DEFAULT_ZONE);
+        return isZone(zone) ? ZoneId.of(zone) : ZoneId.of(UserPreferences.DEFAULT_ZONE);
+    }
+
+    /** The name other members see: the name from the sign-in token, else the part of the email before the @. */
+    @Transactional(readOnly = true)
+    public Map<String, String> displayNames(Collection<String> userIds) {
+        Map<String, String> names = new HashMap<>();
+        users.findAllById(userIds).forEach(u -> names.put(u.getUserId(), displayName(u)));
+        userIds.forEach(id -> names.putIfAbsent(id, "Someone"));
+        return names;
+    }
+
+    static String displayName(User u) {
+        if (u.getDisplayName() != null && !u.getDisplayName().isBlank()) return u.getDisplayName();
+        String email = u.getEmail();
+        if (email == null || email.startsWith("unknown@") || !email.contains("@")) return "Someone";
+        return email.substring(0, email.indexOf('@'));
     }
 
     private UserPreferences preferencesOf(String userId) {

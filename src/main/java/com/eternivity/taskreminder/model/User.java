@@ -28,4 +28,8 @@ public class User {
 
     @Column(name = "email", nullable = false, length = 100)
     private String email;
+
+    /** The name from the sign-in token, shown to the people a list is shared with. */
+    @Column(name = "display_name", length = 100)
+    private String displayName;
 }

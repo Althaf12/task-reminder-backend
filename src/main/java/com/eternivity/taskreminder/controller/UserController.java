@@ -16,7 +16,8 @@ import java.util.Map;
 public class UserController {
 
     /** The user id always comes from the token, never from the body. timeZone is the browser's IANA zone. */
-    public record SyncRequest(@NotBlank @Email @Size(max = 100) String email, @Size(max = 64) String timeZone) {}
+    public record SyncRequest(@NotBlank @Email @Size(max = 100) String email, @Size(max = 64) String timeZone,
+                              @Size(max = 100) String name) {}
 
     private final UserService service;
 
@@ -27,7 +28,7 @@ public class UserController {
     /** Called by the frontend at the start of each signed-in session. */
     @PostMapping("/api/user")
     public Map<String, String> sync(@CurrentUser String userId, @Valid @RequestBody SyncRequest request) {
-        service.seen(userId, request.email(), request.timeZone());
+        service.seen(userId, request.email(), request.timeZone(), request.name());
         return Map.of("status", "success", "userId", userId);
     }
 

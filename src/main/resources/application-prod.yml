@@ -48,5 +48,12 @@ server:
 
 app:
   base-url: https://tasks.eternivity.com
+  api-url: https://api-tasks.eternivity.com
+  # 32 random bytes, base64: encrypts Google tokens and signs the Google sign-in state. Without it Google Calendar is off.
+  token-key: ${taskreminder_token_key:}
+  google:
+    # The same OAuth client as auth's Google sign-in. Off while either is missing.
+    client-id: ${google_client_id:}
+    client-secret: ${google_client_secret:}
   cors:
     allowed-origins: https://tasks.eternivity.com

@@ -38,6 +38,10 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                // The calendar feed: the secret in the link is the key
+                .requestMatchers(HttpMethod.GET, "/api/v1/feed/*").permitAll()
+                // Google's redirect back; the controller checks the user against the signed state
+                .requestMatchers(HttpMethod.GET, "/api/v1/google/callback").permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

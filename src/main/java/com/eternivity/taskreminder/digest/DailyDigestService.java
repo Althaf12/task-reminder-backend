@@ -111,7 +111,7 @@ public class DailyDigestService {
             finish(claim, EmailDigest.Status.NO_EMAIL, 0);
             return false;
         }
-        List<Task> open = tasks.findByUserIdAndStatus(userId, Task.Status.OPEN).stream()
+        List<Task> open = tasks.findResponsible(userId, Task.Status.OPEN).stream()
                 .sorted(TaskService.OPEN_ORDER).toList();
         if (open.isEmpty()) {
             finish(claim, EmailDigest.Status.EMPTY, 0);

@@ -26,57 +26,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The whole application on a throwaway MariaDB, called over HTTP. Never the shared database. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class TaskApiTest {
-
-    private static final String SECRET = "test-only-secret-that-is-long-enough-for-hmac-signing!!";
-    private static final String DATABASE_URL = TestDatabase.start();
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private final HttpClient http = HttpClient.newHttpClient();
-
-    @LocalServerPort
-    int port;
-
-    @DynamicPropertySource
-    static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> DATABASE_URL);
-        registry.add("spring.datasource.username", () -> "root");
-        registry.add("spring.datasource.password", () -> "");
-        registry.add("jwt.secret", () -> SECRET);
-        registry.add("app.cors.allowed-origins", () -> "http://app.test");
-        registry.add("spring.cloud.vault.enabled", () -> false);
-        registry.add("app.digest.enabled", () -> false);
-        registry.add("app.reminder-email.enabled", () -> false);
-    }
-
-    record Reply(int status, JsonNode body) {}
-
-    private Reply call(String userId, String method, String path, Object body) throws Exception {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Content-Type", "application/json")
-                .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
-                        : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
-        if (userId != null) b.header("Cookie", "access_token=" + token(userId));
-        HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
-        return new Reply(r.statusCode(), r.body().isEmpty() ? null : JSON.readTree(r.body()));
-    }
-
-    private static String token(String userId) {
-        return Jwts.builder().subject(userId).claim("type", "access").claim("username", userId)
-                .expiration(new Date(System.currentTimeMillis() + 600_000))
-                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8))).compact();
-    }
-
-    private static String newUser() {
-        return UUID.randomUUID().toString();
-    }
-
-    private String create(String user, Map<String, Object> body) throws Exception {
-        Reply r = call(user, "POST", "/api/v1/tasks", body);
-        assertThat(r.status()).isEqualTo(201);
-        return r.body().get("id").asText();
-    }
+class TaskApiTest extends ApiTestBase {
 
     @Test
     void healthIsPublicAndTasksNeedSignIn() throws Exception {

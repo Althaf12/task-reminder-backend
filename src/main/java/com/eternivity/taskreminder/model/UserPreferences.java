@@ -38,6 +38,10 @@ public class UserPreferences {
     @Column(name = "font_size", nullable = false, length = 1)
     private String fontSize = DEFAULT_FONT_SIZE;
 
+    /** SHA-256 of the calendar feed link's secret, or null when there is no feed. */
+    @Column(name = "feed_token_hash", length = 64)
+    private String feedTokenHash;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
