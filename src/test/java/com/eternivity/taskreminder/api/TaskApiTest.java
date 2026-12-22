@@ -197,6 +197,20 @@ class TaskApiTest {
     }
 
     @Test
+    void fontSizeIsSmallUntilChangedAndOnlyTakesSmallMediumOrLarge() throws Exception {
+        String me = newUser();
+        assertThat(call(me, "GET", "/api/v1/preferences", null).body().get("fontSize").asText()).isEqualTo("S");
+
+        JsonNode large = call(me, "PUT", "/api/v1/preferences", Map.of("fontSize", "L")).body();
+        assertThat(large.get("fontSize").asText()).isEqualTo("L");
+        assertThat(large.get("dailyDigest").asBoolean()).isTrue();
+        assertThat(call(me, "GET", "/api/v1/preferences", null).body().get("fontSize").asText()).isEqualTo("L");
+
+        assertThat(call(me, "PUT", "/api/v1/preferences", Map.of("fontSize", "XL")).status()).isEqualTo(400);
+        assertThat(call(me, "GET", "/api/v1/preferences", null).body().get("fontSize").asText()).isEqualTo("L");
+    }
+
+    @Test
     void timesComeBackAsUtcInstants() throws Exception {
         String me = newUser();
         String id = create(me, Map.of("title", "Meeting", "dueAt", "2027-06-01T14:30:00+05:30"));
