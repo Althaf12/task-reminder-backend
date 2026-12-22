@@ -145,6 +145,33 @@ class TaskApiTest {
     }
 
     @Test
+    void aTaskCanWaitOnOtherTasksWithoutLoopsOrOtherUsersTasks() throws Exception {
+        String me = newUser();
+        String buy = create(me, Map.of("title", "Buy paint"));
+        String tape = create(me, Map.of("title", "Tape the edges"));
+        String paint = create(me, Map.of("title", "Paint the room", "dependsOn", List.of(buy)));
+
+        Reply both = call(me, "PUT", "/api/v1/tasks/" + paint, Map.of("title", "Paint the room", "dependsOn", List.of(buy, tape, buy)));
+        assertThat(both.status()).isEqualTo(200);
+        assertThat(both.body().get("dependsOn").findValuesAsText("title")).containsExactlyInAnyOrder("Buy paint", "Tape the edges");
+
+        call(me, "POST", "/api/v1/tasks/" + buy + "/complete", null);
+        JsonNode waiting = call(me, "GET", "/api/v1/tasks/" + paint, null).body().get("dependsOn");
+        assertThat(waiting.findValuesAsText("status")).containsExactlyInAnyOrder("DONE", "OPEN");
+
+        // Not on itself, not in a circle, not on someone else's task or one that does not exist
+        assertThat(call(me, "PUT", "/api/v1/tasks/" + tape, Map.of("title", "Tape the edges", "dependsOn", List.of(tape))).status()).isEqualTo(400);
+        assertThat(call(me, "PUT", "/api/v1/tasks/" + tape, Map.of("title", "Tape the edges", "dependsOn", List.of(paint))).status()).isEqualTo(400);
+        String theirs = create(newUser(), Map.of("title", "Theirs"));
+        assertThat(call(me, "POST", "/api/v1/tasks", Map.of("title", "x", "dependsOn", List.of(theirs))).status()).isEqualTo(400);
+        assertThat(call(me, "POST", "/api/v1/tasks", Map.of("title", "x", "dependsOn", List.of(UUID.randomUUID().toString()))).status()).isEqualTo(400);
+
+        // Deleting a task it waits on removes the link
+        assertThat(call(me, "DELETE", "/api/v1/tasks/" + tape, null).status()).isEqualTo(204);
+        assertThat(call(me, "GET", "/api/v1/tasks/" + paint, null).body().get("dependsOn").findValuesAsText("title")).containsExactly("Buy paint");
+    }
+
+    @Test
     void invalidInputIsRefused() throws Exception {
         String me = newUser();
         assertThat(call(me, "POST", "/api/v1/tasks", Map.of("title", " ")).status()).isEqualTo(400);

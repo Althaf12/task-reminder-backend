@@ -71,6 +71,16 @@ public class Task {
     @EqualsAndHashCode.Exclude
     private List<TaskReminder> reminders = new ArrayList<>();
 
+    /** Tasks this one waits on. A list, not a set: a task's hash changes as it is edited. */
+    @ManyToMany
+    @JoinTable(name = "task_dependencies",
+            joinColumns = @JoinColumn(name = "task_id"),
+            inverseJoinColumns = @JoinColumn(name = "depends_on_id"))
+    @BatchSize(size = 100)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<Task> dependsOn = new ArrayList<>();
+
     @PrePersist
     void prePersist() {
         if (id == null) id = UUID.randomUUID();

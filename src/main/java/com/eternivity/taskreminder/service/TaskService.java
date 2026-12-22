@@ -3,6 +3,7 @@ package com.eternivity.taskreminder.service;
 import com.eternivity.taskreminder.dto.TaskDto.DueReminder;
 import com.eternivity.taskreminder.dto.TaskDto.TaskRequest;
 import com.eternivity.taskreminder.dto.TaskDto.TaskView;
+import com.eternivity.taskreminder.exception.BadRequestException;
 import com.eternivity.taskreminder.exception.ResourceNotFoundException;
 import com.eternivity.taskreminder.model.Task;
 import com.eternivity.taskreminder.model.TaskReminder;
@@ -13,9 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -129,6 +135,39 @@ public class TaskService {
         task.setPriority(req.priority() == null ? Task.Priority.MEDIUM : req.priority());
         task.setDueAt(req.dueAt());
         syncReminders(task, req.reminders());
+        linkDependencies(task, req.dependsOn());
+    }
+
+    /**
+     * Makes the task wait on exactly these tasks of the same user. Refused: the task itself, a task that
+     * is not the user's, and a link that closes a circle (two tasks each waiting on the other).
+     */
+    private void linkDependencies(Task task, List<UUID> requested) {
+        Set<UUID> wanted = requested == null ? Set.of() : new LinkedHashSet<>(requested);
+        if (task.getId() != null && wanted.contains(task.getId())) {
+            throw new BadRequestException("A task cannot wait on itself");
+        }
+        List<Task> found = wanted.isEmpty() ? List.of() : tasks.findAllById(wanted).stream()
+                .filter(t -> t.getUserId().equals(task.getUserId())).toList();
+        if (found.size() != wanted.size()) throw new BadRequestException("A task it waits on was not found");
+        // A new task has no id yet, so nothing can wait on it and no circle is possible
+        if (task.getId() != null && found.stream().anyMatch(t -> waitsOn(t, task.getId()))) {
+            throw new BadRequestException("Those tasks would wait on each other");
+        }
+        task.getDependsOn().clear();
+        task.getDependsOn().addAll(found);
+    }
+
+    /** Whether start waits on target, directly or through other tasks. */
+    private static boolean waitsOn(Task start, UUID target) {
+        Deque<Task> next = new ArrayDeque<>(List.of(start));
+        Set<UUID> seen = new HashSet<>();
+        while (!next.isEmpty()) {
+            Task t = next.pop();
+            if (t.getId().equals(target)) return true;
+            if (seen.add(t.getId())) next.addAll(t.getDependsOn());
+        }
+        return false;
     }
 
     /**
