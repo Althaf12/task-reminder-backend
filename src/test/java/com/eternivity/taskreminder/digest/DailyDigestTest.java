@@ -49,6 +49,7 @@ class DailyDigestTest {
         registry.add("jwt.secret", () -> "test-only-secret-that-is-long-enough-for-hmac-signing!!");
         registry.add("spring.cloud.vault.enabled", () -> false);
         registry.add("app.digest.enabled", () -> false);
+        registry.add("app.reminder-email.enabled", () -> false);
         registry.add("spring.mail.username", () -> "tasks@example.com");
         registry.add("app.base-url", () -> "https://tasks.example.com");
     }

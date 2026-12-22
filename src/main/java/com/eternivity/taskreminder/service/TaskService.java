@@ -102,9 +102,16 @@ public class TaskService {
         return TaskView.of(tasks.saveAndFlush(task));
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Reminders whose time has come. The app shows what this returns, so each one counts as delivered
+     * and is not emailed as well.
+     */
+    @Transactional
     public List<DueReminder> dueReminders(String userId) {
-        return reminders.findDue(userId, Instant.now()).stream().map(DueReminder::of).toList();
+        Instant now = Instant.now();
+        List<TaskReminder> due = reminders.findDue(userId, now);
+        due.stream().filter(r -> r.getNotifiedAt() == null).forEach(r -> r.setNotifiedAt(now));
+        return due.stream().map(DueReminder::of).toList();
     }
 
     @Transactional

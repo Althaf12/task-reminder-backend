@@ -35,9 +35,13 @@ public class TaskReminder {
     @Column(name = "dismissed_at")
     private Instant dismissedAt;
 
-    /** For channels that deliver once, such as push or email. Not used by the in-app reminder. */
+    /** When the reminder reached the user: shown by the open app, or sent by email. Null until then. */
     @Column(name = "notified_at")
     private Instant notifiedAt;
+
+    /** How many times sending the reminder email was tried. */
+    @Column(name = "email_attempts", nullable = false)
+    private int emailAttempts;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

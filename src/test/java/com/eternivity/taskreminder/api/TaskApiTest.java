@@ -47,6 +47,7 @@ class TaskApiTest {
         registry.add("app.cors.allowed-origins", () -> "http://app.test");
         registry.add("spring.cloud.vault.enabled", () -> false);
         registry.add("app.digest.enabled", () -> false);
+        registry.add("app.reminder-email.enabled", () -> false);
     }
 
     record Reply(int status, JsonNode body) {}
@@ -208,6 +209,10 @@ class TaskApiTest {
 
         JsonNode off = call(me, "PUT", "/api/v1/preferences", Map.of("dailyDigest", false)).body();
         assertThat(off.get("dailyDigest").asBoolean()).isFalse();
+        assertThat(off.get("reminderEmail").asBoolean()).isTrue();
+        JsonNode quiet = call(me, "PUT", "/api/v1/preferences", Map.of("reminderEmail", false)).body();
+        assertThat(quiet.get("reminderEmail").asBoolean()).isFalse();
+        assertThat(quiet.get("dailyDigest").asBoolean()).isFalse();
         assertThat(off.get("timeZone").asText()).isEqualTo("Europe/London");
         assertThat(call(me, "PUT", "/api/v1/preferences", Map.of("timeZone", "Mars/Olympus")).status()).isEqualTo(400);
 

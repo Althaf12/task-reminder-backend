@@ -30,6 +30,10 @@ public class UserPreferences {
     @Column(name = "digest_time", nullable = false)
     private LocalTime digestTime = LocalTime.of(9, 0);
 
+    /** Email a reminder the app has not shown, at its time. */
+    @Column(name = "reminder_email", nullable = false)
+    private boolean reminderEmail = true;
+
     /** S, M or L: the text size chosen on the profile page. */
     @Column(name = "font_size", nullable = false, length = 1)
     private String fontSize = DEFAULT_FONT_SIZE;

@@ -72,6 +72,7 @@ public class UserService {
         if (req.dailyDigest() != null) prefs.setDailyDigest(req.dailyDigest());
         if (req.digestTime() != null) prefs.setDigestTime(req.digestTime().withSecond(0).withNano(0));
         if (req.fontSize() != null) prefs.setFontSize(req.fontSize());
+        if (req.reminderEmail() != null) prefs.setReminderEmail(req.reminderEmail());
         return view(preferences.save(prefs));
     }
 
@@ -80,7 +81,8 @@ public class UserService {
     }
 
     private static PreferencesView view(UserPreferences p) {
-        return new PreferencesView(p.getTimeZone(), p.isDailyDigest(), p.getDigestTime(), p.getFontSize());
+        return new PreferencesView(p.getTimeZone(), p.isDailyDigest(), p.getDigestTime(), p.getFontSize(),
+                p.isReminderEmail());
     }
 
     static boolean isZone(String zone) {

@@ -18,4 +18,10 @@ public interface TaskReminderRepository extends JpaRepository<TaskReminder, UUID
     List<TaskReminder> findDue(String userId, Instant now);
 
     Optional<TaskReminder> findByIdAndUserId(UUID id, String userId);
+
+    /** Every user's reminders due in (from, to] that have not reached the user, on open tasks. */
+    @Query("select r from TaskReminder r join fetch r.task t where r.notifiedAt is null and r.dismissedAt is null"
+            + " and r.remindAt > :from and r.remindAt <= :to"
+            + " and t.status = com.eternivity.taskreminder.model.Task.Status.OPEN order by r.remindAt")
+    List<TaskReminder> findUnsent(Instant from, Instant to);
 }
