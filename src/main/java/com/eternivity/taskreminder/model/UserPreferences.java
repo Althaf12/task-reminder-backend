@@ -14,6 +14,7 @@ import java.time.LocalTime;
 public class UserPreferences {
 
     public static final String DEFAULT_ZONE = "Asia/Kolkata";
+    public static final String DEFAULT_FONT_SIZE = "S";
 
     @Id
     @Column(name = "user_id", length = 100)
@@ -28,6 +29,10 @@ public class UserPreferences {
 
     @Column(name = "digest_time", nullable = false)
     private LocalTime digestTime = LocalTime.of(9, 0);
+
+    /** S, M or L: the text size chosen on the profile page. */
+    @Column(name = "font_size", nullable = false, length = 1)
+    private String fontSize = DEFAULT_FONT_SIZE;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
