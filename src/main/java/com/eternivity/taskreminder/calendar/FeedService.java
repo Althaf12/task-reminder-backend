@@ -68,6 +68,7 @@ public class FeedService {
     @Transactional(readOnly = true)
     public String calendar(String token) {
         UserPreferences prefs = preferences.findByFeedTokenHash(Secrets.sha256(token))
+                .filter(p -> !userService.isClosing(p.getUserId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Feed not found"));
         String userId = prefs.getUserId();
         List<CalendarEntry> entries = tasks.findResponsible(userId, Task.Status.OPEN).stream()

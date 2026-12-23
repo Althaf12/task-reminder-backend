@@ -85,6 +85,7 @@ public class DailyDigestService {
             try {
                 ZonedDateTime local = now.atZone(zone(prefs));
                 if (!inWindow(local.toLocalTime(), prefs.getDigestTime())) continue;
+                if (users.findById(prefs.getUserId()).filter(User::closing).isPresent()) continue;
                 if (sendFor(sender, prefs.getUserId(), local.toLocalDate(), local.getZone())) sent++;
             } catch (RuntimeException ex) {
                 log.error("Daily email for user {} failed", prefs.getUserId(), ex);

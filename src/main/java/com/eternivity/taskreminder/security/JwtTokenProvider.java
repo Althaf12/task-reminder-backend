@@ -138,4 +138,23 @@ public class JwtTokenProvider {
                 .parseSignedClaims(token)
                 .getPayload();
     }
+
+    /**
+     * The user an account request from the auth service is about, or null when the header does not hold a
+     * valid one. These tokens say type=account_service, so they never work as a sign-in, and name the one
+     * action (pause, resume or erase) they allow.
+     */
+    public String accountRequestUser(String authorization, String action) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) return null;
+        try {
+            Claims claims = getAllClaimsFromToken(authorization.substring(7));
+            boolean ok = "account_service".equals(claims.get("type", String.class))
+                    && action.equals(claims.get("action", String.class))
+                    && claims.getExpiration() != null;
+            return ok ? claims.getSubject() : null;
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException ex) {
+            log.warn("Refused an account request: {}", ex.getMessage());
+            return null;
+        }
+    }
 }

@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 @Table(name = "users")
 public class User {
 
+    /** status while the account waits to be erased; see AccountService. */
+    public static final String CLOSING = "CLOSING";
+
     @Id
     @Column(name = "user_id", length = 100)
     private String userId;
@@ -32,4 +35,8 @@ public class User {
     /** The name from the sign-in token, shown to the people a list is shared with. */
     @Column(name = "display_name", length = 100)
     private String displayName;
+
+    public boolean closing() {
+        return CLOSING.equals(status);
+    }
 }

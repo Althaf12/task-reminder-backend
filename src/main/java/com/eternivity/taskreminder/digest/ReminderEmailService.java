@@ -97,7 +97,7 @@ public class ReminderEmailService {
         UserPreferences prefs = preferences.findById(userId).orElseGet(() -> new UserPreferences(userId));
         if (!prefs.isReminderEmail()) return false;
         User user = users.findById(userId).orElse(null);
-        String email = user == null ? null : user.getEmail();
+        String email = user == null || user.closing() ? null : user.getEmail();
         if (email == null || email.isBlank() || email.startsWith("unknown@")) return false;
 
         List<ReminderEmail.Item> items = new ArrayList<>();

@@ -156,7 +156,7 @@ public class GoogleCalendarService {
         if (!settings.available()) return;
         synchronized (lock(userId)) {
             GoogleConnection c = connections.findById(userId).orElse(null);
-            if (c == null || c.getStatus() != GoogleConnection.Status.ACTIVE) return;
+            if (c == null || c.getStatus() != GoogleConnection.Status.ACTIVE || userService.isClosing(userId)) return;
             try {
                 String access = google.accessToken(cipher.decrypt(c.getRefreshTokenEnc()));
                 try {

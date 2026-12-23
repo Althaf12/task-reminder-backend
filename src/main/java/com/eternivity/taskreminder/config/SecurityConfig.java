@@ -37,6 +37,8 @@ public class SecurityConfig {
                 // Continuations of requests that were already authorized (error pages).
                 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                // Account closing, called by the auth service: the controller checks its own kind of token
+                .requestMatchers(HttpMethod.POST, "/api/internal/account/*").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                 // The calendar feed: the secret in the link is the key
                 .requestMatchers(HttpMethod.GET, "/api/v1/feed/*").permitAll()

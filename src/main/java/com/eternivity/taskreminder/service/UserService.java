@@ -49,7 +49,8 @@ public class UserService {
             created.setCreatedAt(now);
             return created;
         });
-        user.setStatus("ACTIVE");
+        // A tab left open must not undo the closing of the account
+        if (!user.closing()) user.setStatus("ACTIVE");
         user.setEmail(email);
         user.setLastSeenAt(now);
         if (name != null && !name.isBlank()) user.setDisplayName(name.trim());
@@ -58,6 +59,12 @@ public class UserService {
         UserPreferences prefs = preferencesOf(userId);
         if (timeZone != null && isZone(timeZone)) prefs.setTimeZone(timeZone);
         preferences.save(prefs);
+    }
+
+    /** Whether the user has asked for their account to be deleted, so nothing should go out for them. */
+    @Transactional(readOnly = true)
+    public boolean isClosing(String userId) {
+        return users.findById(userId).filter(User::closing).isPresent();
     }
 
     /** For an API call that arrives before the frontend has synced the user. */
