@@ -1,11 +1,14 @@
 package com.eternivity.taskreminder.api;
 
+import com.eternivity.taskreminder.security.TokenCipher;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -147,6 +150,9 @@ class GoogleCalendarApiTest extends ApiTestBase {
         registry.add("app.google.sync-enabled", () -> true);
     }
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     @BeforeEach
     void reset() {
         GOOGLE.events.clear();
@@ -275,5 +281,25 @@ class GoogleCalendarApiTest extends ApiTestBase {
         // Each sync asks Google for a fresh access token, which is where a withdrawn consent shows
         call(other, "POST", "/api/v1/google/sync", null);
         assertThat(call(other, "GET", "/api/v1/integrations", null).body().get("google").get("status").asText()).isEqualTo("BROKEN");
+    }
+
+    @Test
+    void aTokenThatCannotBeReadAsksToConnectAgainAndCanBeDisconnected() throws Exception {
+        String me = signedUpUser("Asha");
+        connect(me);
+        // As after the encryption key was replaced
+        String otherKey = new TokenCipher(Base64.getEncoder().encodeToString("another key of exactly 32 bytes!".getBytes(StandardCharsets.UTF_8)))
+                .encrypt("rt1");
+        assertThat(jdbc.update("UPDATE google_connections SET refresh_token_enc = ? WHERE user_id = ?", otherKey, me)).isEqualTo(1);
+
+        JsonNode synced = call(me, "POST", "/api/v1/google/sync", null).body();
+        assertThat(synced.get("status").asText()).isEqualTo("BROKEN");
+
+        connect(me);
+        assertThat(call(me, "POST", "/api/v1/google/sync", null).body().get("status").asText()).isEqualTo("ACTIVE");
+
+        jdbc.update("UPDATE google_connections SET refresh_token_enc = ? WHERE user_id = ?", otherKey, me);
+        assertThat(call(me, "DELETE", "/api/v1/google", null).status()).isEqualTo(204);
+        assertThat(call(me, "GET", "/api/v1/integrations", null).body().get("google").get("connected").asBoolean()).isFalse();
     }
 }

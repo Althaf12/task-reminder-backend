@@ -132,18 +132,23 @@ public class GoogleCalendarService {
         return "connected";
     }
 
-    /** Deletes Task Reminder's calendar at Google, withdraws the consent, and forgets the connection. */
+    /**
+     * Deletes Task Reminder's calendar at Google, withdraws the consent, and forgets the connection. If the saved
+     * token cannot be read, nothing can be done at Google, but the connection is still forgotten.
+     */
     public void disconnect(String userId) {
         GoogleConnection c = connections.findById(userId).orElse(null);
         if (c == null) return;
         synchronized (lock(userId)) {
-            String refresh = cipher.decrypt(c.getRefreshTokenEnc());
-            try {
-                if (c.getCalendarId() != null) google.deleteCalendar(google.accessToken(refresh), c.getCalendarId());
-            } catch (RuntimeException ex) {
-                log.info("Could not delete the Google calendar of user {}: {}", userId, ex.getMessage());
+            String refresh = refreshToken(c);
+            if (refresh != null) {
+                try {
+                    if (c.getCalendarId() != null) google.deleteCalendar(google.accessToken(refresh), c.getCalendarId());
+                } catch (RuntimeException ex) {
+                    log.info("Could not delete the Google calendar of user {}: {}", userId, ex.getMessage());
+                }
+                google.revoke(refresh);
             }
-            google.revoke(refresh);
             tx.executeWithoutResult(s -> {
                 events.deleteByUser(userId);
                 connections.deleteById(userId);
@@ -157,8 +162,16 @@ public class GoogleCalendarService {
         synchronized (lock(userId)) {
             GoogleConnection c = connections.findById(userId).orElse(null);
             if (c == null || c.getStatus() != GoogleConnection.Status.ACTIVE || userService.isClosing(userId)) return;
+            String refresh = refreshToken(c);
+            if (refresh == null) {
+                // Trying again cannot help: only a new consent gives a token that can be read
+                c.setStatus(GoogleConnection.Status.BROKEN);
+                c.setLastError("The saved connection can no longer be used. Connect again");
+                connections.save(c);
+                return;
+            }
             try {
-                String access = google.accessToken(cipher.decrypt(c.getRefreshTokenEnc()));
+                String access = google.accessToken(refresh);
                 try {
                     push(c, access);
                 } catch (GoogleClient.GoneException ex) {
@@ -177,6 +190,16 @@ public class GoogleCalendarService {
                 c.setLastError("Could not reach Google. It will try again");
             }
             connections.save(c);
+        }
+    }
+
+    /** The saved refresh token, or null if it cannot be read, as after the encryption key was replaced. */
+    private String refreshToken(GoogleConnection c) {
+        try {
+            return cipher.decrypt(c.getRefreshTokenEnc());
+        } catch (IllegalStateException ex) {
+            log.warn("The saved Google token of user {} cannot be read: {}", c.getUserId(), ex.getMessage());
+            return null;
         }
     }
 
