@@ -1,5 +1,6 @@
-# Tests and builds on GitHub's machines, then the runner on the Pi installs the finished jar.
-# Nothing is compiled on the Pi. One-time server setup: README.md in ~/task-reminder-setup on the Pi.
+# Tests and builds on GitHub's machines, then sends the finished jar to the production server.
+# The deploy key can only install this one app; the server checks its health and goes back to the
+# previous version if it does not start.
 name: Task Reminder Backend
 
 on:
@@ -24,18 +25,25 @@ jobs:
       # The tests start a throwaway MariaDB, which needs these.
       - run: sudo apt-get update && sudo apt-get install -y libaio1 libncurses5
       - run: mvn -B verify
+      - name: Pick the runnable jar
+        if: github.event_name != 'pull_request'
+        run: |
+          jars=$(find target -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name 'original-*')
+          test "$(echo "$jars" | wc -l)" -eq 1
+          cp "$jars" app.jar
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
           name: backend-jar
-          path: target/task-reminder-backend-*.jar
+          path: app.jar
           if-no-files-found: error
           retention-days: 7
 
   deploy:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, Linux, ARM64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: task-reminder-backend-deploy
       cancel-in-progress: false
@@ -43,9 +51,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: backend-jar
-          path: ${{ runner.temp }}/backend-jar
-      - name: Install on the Pi
-        run: sudo /usr/local/sbin/task-reminder-deploy backend "$RUNNER_TEMP/backend-jar" "$GITHUB_SHA"
+      - name: Install on the production server
+        env:
+          DEPLOY_KEY: ${{ secrets.PROD_DEPLOY_KEY }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          echo '129.203.43.246 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICFFA9NaSVbu3uKN7jaUj4RvhTGDA1tnAdK6zS3JfoBG' > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o ServerAliveInterval=15 \
+            deploy@129.203.43.246 "$GITHUB_SHA" < app.jar
       - name: Clean up
         if: always()
-        run: rm -rf "$RUNNER_TEMP/backend-jar"
+        run: rm -f "$RUNNER_TEMP/deploy_key"
