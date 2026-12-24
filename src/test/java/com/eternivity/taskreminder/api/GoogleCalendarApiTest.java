@@ -283,22 +283,29 @@ class GoogleCalendarApiTest extends ApiTestBase {
         assertThat(call(other, "GET", "/api/v1/integrations", null).body().get("google").get("status").asText()).isEqualTo("BROKEN");
     }
 
-    @Test
-    void aTokenThatCannotBeReadAsksToConnectAgainAndCanBeDisconnected() throws Exception {
-        String me = signedUpUser("Asha");
+    /** Connects, waits for the first sync to finish, then leaves a token made with another key, as after the key was replaced. */
+    private void connectWithUnreadableToken(String me) throws Exception {
         connect(me);
-        // As after the encryption key was replaced
-        String otherKey = new TokenCipher(Base64.getEncoder().encodeToString("another key of exactly 32 bytes!".getBytes(StandardCharsets.UTF_8)))
-                .encrypt("rt1");
-        assertThat(jdbc.update("UPDATE google_connections SET refresh_token_enc = ? WHERE user_id = ?", otherKey, me)).isEqualTo(1);
+        eventually(() -> jdbc.queryForObject("SELECT COUNT(*) FROM google_connections WHERE user_id = ? AND last_sync_at IS NOT NULL",
+                Integer.class, me) == 1);
+        String otherKey = Base64.getEncoder().encodeToString("another key of exactly 32 bytes!".getBytes(StandardCharsets.UTF_8));
+        jdbc.update("UPDATE google_connections SET refresh_token_enc = ? WHERE user_id = ?", new TokenCipher(otherKey).encrypt("rt1"), me);
+    }
 
-        JsonNode synced = call(me, "POST", "/api/v1/google/sync", null).body();
-        assertThat(synced.get("status").asText()).isEqualTo("BROKEN");
+    @Test
+    void aTokenThatCannotBeReadAsksToConnectAgain() throws Exception {
+        String me = signedUpUser("Asha");
+        connectWithUnreadableToken(me);
+        assertThat(call(me, "POST", "/api/v1/google/sync", null).body().get("status").asText()).isEqualTo("BROKEN");
 
         connect(me);
         assertThat(call(me, "POST", "/api/v1/google/sync", null).body().get("status").asText()).isEqualTo("ACTIVE");
+    }
 
-        jdbc.update("UPDATE google_connections SET refresh_token_enc = ? WHERE user_id = ?", otherKey, me);
+    @Test
+    void aConnectionWhoseTokenCannotBeReadCanBeDisconnected() throws Exception {
+        String me = signedUpUser("Asha");
+        connectWithUnreadableToken(me);
         assertThat(call(me, "DELETE", "/api/v1/google", null).status()).isEqualTo(204);
         assertThat(call(me, "GET", "/api/v1/integrations", null).body().get("google").get("connected").asBoolean()).isFalse();
     }
