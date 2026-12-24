@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "20"
+          java-version: "25"
           cache: maven
       # The tests start a throwaway MariaDB, which needs these.
       - run: sudo apt-get update && sudo apt-get install -y libaio1 libncurses5
