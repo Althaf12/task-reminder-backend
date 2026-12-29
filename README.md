@@ -46,5 +46,6 @@ mvn spring-boot:test-run                               # on a throwaway database
 ```
 
 Production reads `db_url_taskreminder`, `db_username`, `db_password`, `jwt_secret`, `mail_username` and
-`mail_password` from HashiCorp Vault (`secret/eternivity/auth`). Pushes to `main` are tested and built on GitHub,
-then installed on the Pi by its runner.
+`mail_password` from the server's settings and secrets. Pushes to `main` are tested and built on GitHub, then
+installed on the production server, which goes back to the previous release if the new one does not start. Pushes to
+`develop` go to the test server.
